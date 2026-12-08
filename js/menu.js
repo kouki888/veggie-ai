@@ -1,3 +1,34 @@
+function countCategory(category) {
+  return [...selectedMap.values()].filter(v => v.meal.category === category).length;
+}
+function initializeCategoryQuotas(categories) {
+  const previous = categoryQuotas;
+  categoryQuotas = new Map(categories.map((cat,i) => [cat, previous.get(cat) ?? (Math.floor(30/categories.length)+(i<30%categories.length?1:0))]));
+  const grid = document.getElementById('categoryQuotaGrid');
+  grid.replaceChildren();
+  for (const [cat, quota] of categoryQuotas) {
+    const label = document.createElement('label');
+    label.className = 'flex items-center justify-between gap-2 border rounded-lg p-2 text-xs';
+    const name = document.createElement('span'); name.textContent = cat;
+    const input = document.createElement('input'); input.type='number'; input.min='0'; input.max=String(allMeals.filter(m=>m.category===cat).length); input.step='1'; input.value=String(Math.min(quota,Number(input.max))); categoryQuotas.set(cat,Number(input.value));
+    input.className='w-16 border rounded p-1 text-center'; input.setAttribute('aria-label',cat+'目標道數');
+    const status=document.createElement('span'); status.className='text-gray-500 whitespace-nowrap';
+    input.addEventListener('change',()=>{
+      const n=input.valueAsNumber;
+      if (!Number.isInteger(n)||n<countCategory(cat)||n>Number(input.max)) {input.value=String(categoryQuotas.get(cat));showToast('請輸入有效道數，且不可低於已選數量。','error');return;}
+      categoryQuotas.set(cat,n); updateSelectionStats(); renderMealCards(); renderDrawerContent();
+    });
+    label.append(name,input,status); grid.append(label);
+  }
+}
+function refreshQuotaStats() {
+  TARGET_MENU_COUNT=[...categoryQuotas.values()].reduce((a,b)=>a+b,0);
+  document.querySelectorAll('[data-menu-target]').forEach(el=>el.textContent=TARGET_MENU_COUNT);
+  const rows=document.getElementById('categoryQuotaGrid').children;
+  [...categoryQuotas].forEach(([cat,n],i)=>{rows[i].lastElementChild.textContent=`已選 ${countCategory(cat)}/${n}`;});
+  document.getElementById('quotaSummary').textContent=`總目標：${TARGET_MENU_COUNT} 道｜已選：${selectedMap.size} 道`;
+}
+
 function toggleMealSelection(mealId) {
       const meal = allMeals.find(m => m.id === mealId);
       if (!meal) return;
@@ -6,12 +37,15 @@ function toggleMealSelection(mealId) {
         selectedMap.delete(mealId);
         showToast(`已移除「${meal.name}」`, 'info');
       } else {
+        if (countCategory(meal.category) >= (categoryQuotas.get(meal.category) ?? 0)) {
+          showToast('此分類已達設定道數，請調整目標或移除菜色。','error'); return;
+        }
         if (selectedMap.size >= TARGET_MENU_COUNT) {
           showToast(`已達上限 ${TARGET_MENU_COUNT} 道餐點！請先移除部分餐點再加入。`, 'error');
           return;
         }
         selectedMap.set(mealId, { meal, source: 'human' });
-        showToast(`已手動加入「${meal.name}」(${selectedMap.size}/30)`, 'success');
+        showToast(`已手動加入「${meal.name}」(${selectedMap.size}/${TARGET_MENU_COUNT})`, 'success');
       }
 
       updateSelectionStats();
@@ -58,7 +92,7 @@ function toggleMealSelection(mealId) {
       const needed = TARGET_MENU_COUNT - currentCount;
 
       if (needed <= 0) {
-        showToast('菜單已滿 30 道！若想讓 AI 重新推薦，請先移除部分餐點。', 'info');
+        showToast('已達設定目標，請調整各類道數或移除菜色。', 'info');
         return;
       }
 
@@ -85,7 +119,7 @@ function toggleMealSelection(mealId) {
       let candidates = allMeals.filter(m => !selectedMap.has(m.id));
       if (activeDietFilter !== 'ALL') {
         const dietFiltered = candidates.filter(m => m.diet === activeDietFilter);
-        if (dietFiltered.length >= needed) candidates = dietFiltered;
+        candidates = dietFiltered;
       }
 
       const scored = candidates.map(meal => {
@@ -149,7 +183,7 @@ function toggleMealSelection(mealId) {
       for (let i = 0; i < scored.length && picked < needed; i++) {
         const item = scored[i];
         const catCount = categoryCounts.get(item.meal.category) || 0;
-        if (catCount >= 5 && scored.length - i > needed - picked) continue;
+        if (catCount >= (categoryQuotas.get(item.meal.category) ?? 0)) continue;
 
         categoryCounts.set(item.meal.category, catCount + 1);
         item.tokens.forEach(tok => {
@@ -180,7 +214,8 @@ function toggleMealSelection(mealId) {
         updateSelectionStats();
         renderMealCards();
         renderDrawerContent();
-        showToast(`✨ AI 已智慧補滿 ${picked} 道餐點，達成 30 道完整菜單！`, 'success');
+        const gaps = [...categoryQuotas].filter(([cat,n])=>countCategory(cat)<n).map(([cat,n])=>`${cat}缺${n-countCategory(cat)}道`);
+        showToast(gaps.length ? `已新增 ${picked} 道；候選不足：${gaps.join('、')}` : `✨ AI 已新增 ${picked} 道，達成 ${TARGET_MENU_COUNT} 道目標！`, gaps.length?'info':'success');
       }, 300);
     }
 
@@ -190,7 +225,7 @@ function toggleMealSelection(mealId) {
       const payload = {
         contents: [{
           parts: [{
-            text: `你是台灣素食餐廳主廚顧問。今天天氣「${weather}」、檔期「${holiday}」，已選出包含：${selectedNames} 等30道素食菜單。請用一句繁體中文（30字內）給予備料與銷售亮點建議。`
+            text: `你是台灣素食餐廳主廚顧問。今天天氣「${weather}」、檔期「${holiday}」，已選出包含：${selectedNames} 等${selectedMap.size}道素食菜單。請用一句繁體中文（30字內）給予備料與銷售亮點建議。`
           }]
         }]
       };
@@ -205,6 +240,7 @@ function toggleMealSelection(mealId) {
     }
 
     function updateSelectionStats() {
+      refreshQuotaStats();
       const count = selectedMap.size;
       const remaining = Math.max(0, TARGET_MENU_COUNT - count);
 
@@ -220,22 +256,23 @@ function toggleMealSelection(mealId) {
 
       const avgCost = count > 0 ? (totalCost / count).toFixed(1) : '0';
 
-      document.getElementById('navCountBadge').textContent = `${count}/30`;
-      document.getElementById('mobileCountBadge').textContent = `${count}/30`;
-      document.getElementById('desktopCountBadge').textContent = `${count} / 30`;
+      document.getElementById('navCountBadge').textContent = `${count}/${TARGET_MENU_COUNT}`;
+      document.getElementById('mobileCountBadge').textContent = `${count}/${TARGET_MENU_COUNT}`;
+      document.getElementById('desktopCountBadge').textContent = `${count} / ${TARGET_MENU_COUNT}`;
       document.getElementById('selectedCountBig').textContent = count;
       document.getElementById('humanPickCount').textContent = humanCount;
       document.getElementById('aiPickCount').textContent = aiCount;
       document.getElementById('avgCostBig').textContent = avgCost;
       document.getElementById('totalCostBig').textContent = Math.round(totalCost);
-      document.getElementById('remainingCountSpan').textContent = remaining;
+      const remainingEl = document.getElementById('remainingCountSpan');
+      if (remainingEl) remainingEl.textContent = remaining;
 
-      const pct = Math.min(100, (count / TARGET_MENU_COUNT) * 100);
+      const pct = Math.min(100, TARGET_MENU_COUNT ? (count / TARGET_MENU_COUNT) * 100 : 0);
       document.getElementById('selectionProgressBar').style.width = `${pct}%`;
 
       const aiBtn = document.getElementById('aiFillBtn');
       if (remaining === 0) {
-        aiBtn.innerHTML = `<span>🎉 已挑滿 30 道餐點（可點右側查看總表）</span>`;
+        aiBtn.innerHTML = `<span>🎉 已挑滿 ${TARGET_MENU_COUNT} 道餐點（可點右側查看總表）</span>`;
         aiBtn.classList.replace('bg-[#245e3b]', 'bg-emerald-700');
       } else {
         aiBtn.innerHTML = `<span>✨ AI 智慧補滿剩餘 <span id="remainingCountSpan">${remaining}</span> 道</span>`;

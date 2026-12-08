@@ -145,6 +145,7 @@ window.addEventListener('DOMContentLoaded', () => {
         fbDishSelect.appendChild(opt);
       });
 
+      initializeCategoryQuotas(categories);
       applyFilters();
       updateSelectionStats();
     }

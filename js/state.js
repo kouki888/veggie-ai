@@ -1,7 +1,8 @@
 let allMeals = [];
     let filteredMeals = [];
     let visibleLimit = 30;
-    const TARGET_MENU_COUNT = 30;
+    let TARGET_MENU_COUNT = 30;
+    let categoryQuotas = new Map();
 
     let selectedMap = new Map();
     let activeDietFilter = 'ALL';
