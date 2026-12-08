@@ -263,10 +263,10 @@
               <span>📦 查看共同備料清單</span>
             </button>
             <button
-              onclick="exportSelectedCsv()"
+              onclick="exportSelectedExcel()"
               class="inline-flex items-center gap-1.5 bg-[#f3f2ee] hover:bg-[#e6e4dd] text-[#1f2937] font-semibold px-3.5 py-2.5 rounded-xl text-xs transition"
             >
-              <span>⬇️ 匯出菜單 CSV</span>
+              <span>⬇️ 匯出菜單 Excel（含圖片）</span>
             </button>
             <button
               onclick="clearAllSelections()"
@@ -538,8 +538,8 @@
         <strong class="text-base text-[#b45309]">NT$ <span id="drawerAvgCost">0</span></strong>
       </div>
       <div class="flex items-center gap-2">
-        <button onclick="exportSelectedCsv()" class="px-4 py-2 rounded-xl bg-[#245e3b] text-white text-xs font-bold hover:bg-[#1b492d] transition">
-          ⬇️ 匯出 30 道菜單 CSV
+        <button onclick="exportSelectedExcel()" class="px-4 py-2 rounded-xl bg-[#245e3b] text-white text-xs font-bold hover:bg-[#1b492d] transition">
+          ⬇️ 匯出菜單 Excel（含圖片）
         </button>
       </div>
     </div>
@@ -629,6 +629,8 @@
   <script defer src="js/drawer.js"></script>
   <script defer src="js/recipe.js"></script>
   <script defer src="js/feedback.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script defer src="js/export.js"></script>
   <script defer src="js/utils.js"></script>
 </body>
 </html>
