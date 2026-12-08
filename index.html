@@ -33,6 +33,10 @@
     ::-webkit-scrollbar-thumb:hover {
       background: #9eb2a4;
     }
+    .dish-photo { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; border-radius: 12px; }
+    .dish-photo-wrap { position: relative; background: #eef5f0; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+    .dish-photo-fallback { aspect-ratio: 16 / 9; display: grid; place-items: center; color: #64748b; font-size: 13px; }
+    .dish-photo-fallback[hidden], .dish-photo[hidden] { display: none; }
     .line-clamp-2 {
       display: -webkit-box;
       -webkit-line-clamp: 2;
@@ -889,6 +893,29 @@
     // 2. APPLICATION STATE
     // ---------------------------------------------------------
     let allMeals = [];
+    let officialCsvLoaded = false;
+    let imageIndex = {};
+    async function loadDishImages() {
+      try {
+        const response = await fetch('./data/dish_images.json');
+        if (!response.ok) return;
+        imageIndex = await response.json();
+        renderMealCards();
+      } catch (_) { /* Missing manifest: use safe numbered paths. */ }
+    }
+    function dishPhotoPath(meal) {
+      if (!officialCsvLoaded) return '';
+      const id = String(meal.id).replace(/^#?M?/i, '');
+      if (!/^\d{1,4}$/.test(id)) return '';
+      const key = id.padStart(4, '0');
+      return imageIndex[key] || `images/images/${key}.webp`;
+    }
+    function dishPhotoHtml(meal) {
+      const path = dishPhotoPath(meal);
+      if (!path) return '';
+      const safe = path.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return `<div class="dish-photo-wrap"><img class="dish-photo" src="${safe}" alt="菜色示意圖片" loading="lazy" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="dish-photo-fallback" hidden>暫無菜色圖片</div></div>`;
+    }
     let filteredMeals = [];
     let visibleLimit = 30;
     const TARGET_MENU_COUNT = 30;
@@ -927,6 +954,7 @@
 
       // 若在支援同源讀取的靜態伺服器環境中，也背景嘗試無聲同步最新 CSV 檔
       tryBackgroundSyncExternalCsv();
+      loadDishImages();
     });
 
     async function tryBackgroundSyncExternalCsv() {
@@ -938,6 +966,7 @@
         const csvText = decodeCsvBufferAuto(buffer);
         const parsed = parseTaiwanVegCsv(csvText);
         if (parsed.length >= 100) {
+          officialCsvLoaded = true;
           allMeals = parsed;
           document.getElementById('dataSourceBadge').innerHTML =
             `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> 資料庫狀態：已同步外部 CSV 共 ${allMeals.length.toLocaleString()} 道素食餐點`;
@@ -967,6 +996,7 @@
         const csvText = decodeCsvBufferAuto(e.target.result);
         const parsed = parseTaiwanVegCsv(csvText);
         if (parsed.length > 0) {
+          officialCsvLoaded = false;
           allMeals = parsed;
           document.getElementById('dataSourceBadge').innerHTML =
             `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> 資料庫狀態：已覆蓋匯入「${file.name}」（共 ${allMeals.length.toLocaleString()} 道餐點）`;
@@ -1189,6 +1219,7 @@
         return `
           <article class="rounded-2xl p-5 transition-all duration-200 flex flex-col justify-between ${cardBorderClass}">
             <div>
+              ${dishPhotoHtml(meal)}
               <!-- Row 1: Diet Pill + Category Pill + ID (Matches 選擇2.PNG) -->
               <div class="flex items-center justify-between gap-2 mb-3">
                 <div class="flex items-center gap-1.5 flex-wrap">
