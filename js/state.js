@@ -7,6 +7,7 @@ let allMeals = [];
     let activeDietFilter = 'ALL';
     let activeStarFilter = 'ALL';
     let activeDrawerTab = 'list';
+    let categoryTargets = new Map();
 
     let customerFeedbacks = [
       { id: 101, time: "2026-12-08 12:35", mealId: "0001", mealName: "香椿松子五穀飯", diet: "全素", stars: 5, comment: "香椿香氣很足但不嗆鼻，松子很脆口，初一十五必點！" },
