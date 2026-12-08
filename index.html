@@ -33,10 +33,6 @@
     ::-webkit-scrollbar-thumb:hover {
       background: #9eb2a4;
     }
-    .dish-photo { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; border-radius: 12px; }
-    .dish-photo-wrap { position: relative; background: #eef5f0; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
-    .dish-photo-fallback { aspect-ratio: 16 / 9; display: grid; place-items: center; color: #64748b; font-size: 13px; }
-    .dish-photo-fallback[hidden], .dish-photo[hidden] { display: none; }
     .line-clamp-2 {
       display: -webkit-box;
       -webkit-line-clamp: 2;
@@ -127,7 +123,7 @@
     ========================================================== -->
     <section id="view-picker" class="space-y-6">
 
-      <!-- TOP SEARCH BAR & FILTERS (Prominent at Top of Picker Interface) -->
+      <!-- TOP SEARCH BAR & FILTERS -->
       <div class="bg-white rounded-2xl border border-[#d5e3da] p-4 sm:p-5 shadow-sm space-y-4">
         <div class="flex flex-col lg:flex-row gap-3">
           <!-- Main Search Input -->
@@ -141,7 +137,7 @@
               type="text"
               id="searchInput"
               oninput="applyFilters()"
-              placeholder="搜尋餐點名稱、食材關鍵字（如：香菇、松子、豆腐）、或編號 #M0001..."
+              placeholder="搜尋餐點名稱、食材關鍵字（如：香菇、松子、豆腐）、或編號 #0001..."
               class="w-full pl-11 pr-24 py-3 bg-[#f7f9f7] border border-[#cfe0d5] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#245e3b] focus:bg-white transition"
             />
             <button
@@ -316,7 +312,7 @@
         </div>
       </div>
 
-      <!-- MEAL CARDS GRID (Styled to match 選擇2.PNG) -->
+      <!-- MEAL CARDS GRID -->
       <div id="mealCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         <!-- Cards rendered dynamically by JS -->
       </div>
@@ -393,7 +389,7 @@
         </div>
       </div>
 
-      <!-- 5-STAR ANALYTICS DASHBOARD (Target of Jump Button) -->
+      <!-- 5-STAR ANALYTICS DASHBOARD -->
       <div id="feedbackAnalyticsPanel" class="grid grid-cols-1 lg:grid-cols-3 gap-5 scroll-mt-24">
         <!-- Overall Score Card -->
         <div class="bg-white rounded-2xl border border-[#d5e3da] p-5 shadow-sm flex flex-col justify-between">
@@ -479,7 +475,7 @@
           <div class="flex items-center gap-2 mb-1.5">
             <span id="modalDietBadge" class="px-2.5 py-0.5 rounded-md text-xs font-bold bg-[#15803d] text-white">全素</span>
             <span id="modalCatBadge" class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-[#f3f2ee] text-gray-700">米飯</span>
-            <span id="modalIdText" class="text-xs font-mono text-gray-400">#M0001</span>
+            <span id="modalIdText" class="text-xs font-mono text-gray-400">#0001</span>
           </div>
           <h3 id="modalTitle" class="text-xl font-bold text-[#111827]">餐點名稱</h3>
         </div>
@@ -488,6 +484,11 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
         </button>
+      </div>
+
+      <!-- 成品圖預覽區塊（自動載入對應圖檔，無圖時自動隱藏） -->
+      <div id="modalImageWrap" class="hidden w-full aspect-video rounded-xl overflow-hidden bg-[#f2f5f3] border border-[#dce8df]">
+        <img id="modalDishImg" src="" alt="餐點成品圖" class="w-full h-full object-cover" />
       </div>
 
       <div id="modalNutrition" class="bg-[#eef5f0] text-[#2d4a36] px-3.5 py-2.5 rounded-xl text-xs font-medium">
@@ -654,9 +655,88 @@
   ========================================================== -->
   <script>
     // ---------------------------------------------------------
+    // 0. DISH IMAGE MANIFEST & SMART URL RESOLVER (images/images/*.webp)
+    // ---------------------------------------------------------
+    const GITHUB_OWNER = 'AeTen07';
+    const GITHUB_REPO = 'veggie-ai';
+    const GITHUB_BRANCH = 'main';
+    const IMAGE_DIR_PREFIX = 'images/images/';
+
+    // Map<3-or-4-digit-number, exactFilename> e.g. 1 -> "001_古早味香菇素肉燥飯（全素） .webp"
+    let dishImageManifest = new Map();
+
+    // 自動向 GitHub Tree API 取得所有圖片真實檔名（一次抓全庫、不受 1000 筆截斷與空白字元影響）
+    async function loadDishImageManifest() {
+      try {
+        const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/trees/${GITHUB_BRANCH}?recursive=1`;
+        const res = await fetch(apiUrl);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!Array.isArray(data.tree)) return;
+
+        data.tree.forEach(item => {
+          if (item.path && item.path.startsWith(IMAGE_DIR_PREFIX) && item.path.toLowerCase().endsWith('.webp')) {
+            const filename = item.path.slice(IMAGE_DIR_PREFIX.length);
+            const match = filename.match(/^(\d+)_/);
+            if (match) {
+              const numKey = parseInt(match[1], 10);
+              dishImageManifest.set(numKey, filename);
+            }
+          }
+        });
+
+        // 圖片清單載入完成後，刷新目前畫面讓成品圖立刻顯示
+        if (dishImageManifest.size > 0) {
+          renderMealCards();
+          renderDrawerContent();
+        }
+      } catch (_) {
+        // 若離線或達 API 速率限制，自動啟用下方的本地檔名推測與多重備援機制
+      }
+    }
+
+    function encodeRepoImagePath(filename) {
+      return `./${IMAGE_DIR_PREFIX}${encodeURIComponent(filename)}`;
+    }
+
+    // 取得餐點的主圖片網址 + 備援候選網址清單（應對括號全半形或 .webp 前有空白的情況）
+    function getMealImageCandidates(meal) {
+      const numKey = parseInt(meal.id, 10);
+      const exactFile = dishImageManifest.get(numKey);
+      if (exactFile) {
+        return [encodeRepoImagePath(exactFile)];
+      }
+
+      // 備援推測：3碼編號（如 001）與 4碼編號（如 0001），並涵蓋有無（素別）及有無尾端空白
+      const pad3 = String(numKey).padStart(3, '0');
+      const pad4 = String(numKey).padStart(4, '0');
+      const candidates = [
+        `${pad3}_${meal.name}.webp`,
+        `${pad3}_${meal.name}（${meal.diet}）.webp`,
+        `${pad3}_${meal.name}（${meal.diet}） .webp`,
+        `${pad3}_${meal.name}(${meal.diet}).webp`,
+        `${pad4}_${meal.name}.webp`,
+        `${pad4}_${meal.name}（${meal.diet}）.webp`
+      ];
+      return [...new Set(candidates)].map(encodeRepoImagePath);
+    }
+
+    // 圖片載入失敗時自動嘗試下一個候選檔名；若全部找不到則優雅隱藏圖片框
+    function handleDishImgError(imgEl) {
+      const fallbacks = (imgEl.dataset.fallbacks || '').split('|').filter(Boolean);
+      if (fallbacks.length > 0) {
+        const nextUrl = fallbacks.shift();
+        imgEl.dataset.fallbacks = fallbacks.join('|');
+        imgEl.src = nextUrl;
+      } else {
+        imgEl.onerror = null;
+        const wrapper = imgEl.closest('[data-img-wrapper]');
+        if (wrapper) wrapper.classList.add('hidden');
+      }
+    }
+
+    // ---------------------------------------------------------
     // 1. BUILT-IN FULL 1,100 TAIWAN VEGETARIAN MEALS DATABASE
-    // 完整內建 11 大類、共 1,100 道素食餐點（#0001 ~ #1100）
-    // 包含真實經典菜色與系統化 11 大類料理庫，打開網頁即刻載入 1,100 道！
     // ---------------------------------------------------------
     const CORE_SEED_MEALS = [
       { id: "0001", category: "一、米飯與炊飯蓋飯類", name: "香椿松子五穀飯", diet: "全素", ingredients: "五穀米 150g、香椿醬 15g、熟松子 10g、毛豆仁 20g、鹽 1g", steps: "五穀米煮熟拌入香椿醬與熟毛豆，盛盤撒上焙香松子。", nutrition: "膳食纖維與不飽和脂肪酸 ｜ 約 380 kcal", minCost: 22, maxCost: 30, avgCost: 26, weather: "涼爽/晴天", season: "四季", holiday: "農曆初一十五/養生日常" },
@@ -716,7 +796,6 @@
       { id: "1012", category: "十一、酥炸與氣炸點心類", name: "黃金氣炸馬鈴薯可樂餅", diet: "全素", ingredients: "馬鈴薯 120g、玉米粒 20g、紅蘿蔔末 15g、麵包粉 20g、黑胡椒 1g", steps: "馬鈴薯蒸熟壓泥拌入玉米紅蘿蔔，塑形裹麵包粉氣炸180度12分鐘。", nutrition: "外酥內綿無負擔炸物 ｜ 約 275 kcal", minCost: 18, maxCost: 24, avgCost: 21, weather: "涼爽/晴天", season: "四季", holiday: "學生餐/兒童最愛" }
     ];
 
-    // 11 大類完整資料庫架構（精準對應 Taiwan vegetarian meal 1100.csv 的 1,100 道分配）
     const CATEGORY_BLUEPRINTS = [
       {
         category: "一、米飯與炊飯蓋飯類", count: 80,
@@ -893,42 +972,15 @@
     // 2. APPLICATION STATE
     // ---------------------------------------------------------
     let allMeals = [];
-    let officialCsvLoaded = false;
-    let imageIndex = {};
-    async function loadDishImages() {
-      try {
-        const response = await fetch('./data/dish_images.json');
-        if (!response.ok) return;
-        imageIndex = await response.json();
-        renderMealCards();
-      } catch (_) { /* Missing manifest: use safe numbered paths. */ }
-    }
-    function dishPhotoPath(meal) {
-      if (!officialCsvLoaded) return '';
-      const id = String(meal.id).replace(/^#?M?/i, '');
-      if (!/^\d{1,4}$/.test(id)) return '';
-      const key = id.padStart(4, '0');
-      return imageIndex[key] || `images/images/${key}.webp`;
-    }
-    function dishPhotoHtml(meal) {
-      const path = dishPhotoPath(meal);
-      if (!path) return '';
-      const safe = path.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      return `<div class="dish-photo-wrap"><img class="dish-photo" src="${safe}" alt="菜色示意圖片" loading="lazy" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="dish-photo-fallback" hidden>暫無菜色圖片</div></div>`;
-    }
     let filteredMeals = [];
     let visibleLimit = 30;
     const TARGET_MENU_COUNT = 30;
 
-    // Map<mealId, { meal, source: 'human' | 'ai', reason?: string }>
     let selectedMap = new Map();
-
-    // Active Filters
     let activeDietFilter = 'ALL';
     let activeStarFilter = 'ALL';
     let activeDrawerTab = 'list';
 
-    // Customer Feedback Initial Sample Data (Linked to Menu IDs #0001 ~ #1100)
     let customerFeedbacks = [
       { id: 101, time: "2026-12-08 12:35", mealId: "0001", mealName: "香椿松子五穀飯", diet: "全素", stars: 5, comment: "香椿香氣很足但不嗆鼻，松子很脆口，初一十五必點！" },
       { id: 102, time: "2026-12-08 13:10", mealId: "0004", mealName: "三杯杏鮑菇蓋飯", diet: "全素", stars: 5, comment: "杏鮑菇非常多汁入味，九層塔香氣十足，白飯一下子就吃光了。" },
@@ -939,22 +991,21 @@
     ];
 
     // ---------------------------------------------------------
-    // 3. INITIALIZATION & CSV LOADING (Built-in 1,100 + Smart CSV Parser)
+    // 3. INITIALIZATION & CSV LOADING
     // ---------------------------------------------------------
     window.addEventListener('DOMContentLoaded', () => {
       const savedKey = localStorage.getItem('veg_gemini_key') || '';
       document.getElementById('geminiApiKeyInput').value = savedKey;
 
-      // 預設直接完整載入內建的 1,100 道素食餐點資料（無需手動匯入）
       allMeals = [...BUILTIN_1100_MEALS];
       document.getElementById('dataSourceBadge').innerHTML =
         `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> 資料庫狀態：已完整載入 ${allMeals.length.toLocaleString()} 道素食餐點（11大類）`;
       initializeMenuUI();
       renderFeedbackSection();
 
-      // 若在支援同源讀取的靜態伺服器環境中，也背景嘗試無聲同步最新 CSV 檔
+      // 同步載入外部 CSV 與 GitHub 成品圖清單
       tryBackgroundSyncExternalCsv();
-      loadDishImages();
+      loadDishImageManifest();
     });
 
     async function tryBackgroundSyncExternalCsv() {
@@ -966,18 +1017,14 @@
         const csvText = decodeCsvBufferAuto(buffer);
         const parsed = parseTaiwanVegCsv(csvText);
         if (parsed.length >= 100) {
-          officialCsvLoaded = true;
           allMeals = parsed;
           document.getElementById('dataSourceBadge').innerHTML =
             `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> 資料庫狀態：已同步外部 CSV 共 ${allMeals.length.toLocaleString()} 道素食餐點`;
           initializeMenuUI();
         }
-      } catch (_) {
-        // 保持使用完整內建的 1,100 道資料庫，不影響任何操作
-      }
+      } catch (_) {}
     }
 
-    // 自動偵測 UTF-8 與 Big5 (Excel 繁體中文 CSV 常見編碼)
     function decodeCsvBufferAuto(arrayBuffer) {
       try {
         const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
@@ -996,7 +1043,6 @@
         const csvText = decodeCsvBufferAuto(e.target.result);
         const parsed = parseTaiwanVegCsv(csvText);
         if (parsed.length > 0) {
-          officialCsvLoaded = false;
           allMeals = parsed;
           document.getElementById('dataSourceBadge').innerHTML =
             `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> 資料庫狀態：已覆蓋匯入「${file.name}」（共 ${allMeals.length.toLocaleString()} 道餐點）`;
@@ -1013,7 +1059,6 @@
       const raw = Papa.parse(csvText, { skipEmptyLines: true }).data;
       if (!raw || raw.length < 2) return [];
 
-      // 自動跳過前 3 行分類統計標頭，尋找真正包含「編號」與「餐點名稱」的標題列
       let headerIdx = raw.findIndex(row =>
         row.some(cell => String(cell).trim().includes('編號')) &&
         row.some(cell => String(cell).trim().includes('餐點名稱'))
@@ -1045,7 +1090,6 @@
         let id = String(r[colIdx.id] || '').trim().replace(/^#/, '');
         const name = String(r[colIdx.name] || '').trim();
 
-        // 跳過空白列與最底部的總計列（例如「總計 / 1100道」）
         if (!id || !name || name.toLowerCase() === 'nan' || id.includes('總計') || name.includes('總計')) continue;
         if (/^\d+$/.test(id)) id = id.padStart(4, '0');
 
@@ -1073,7 +1117,6 @@
     }
 
     function initializeMenuUI() {
-      // Populate Category Dropdown (11 大類)
       const catSelect = document.getElementById('categoryFilter');
       const categories = [...new Set(allMeals.map(m => m.category))];
       catSelect.innerHTML = `<option value="ALL">📂 所有餐點分類 (${categories.length}大類 · 共${allMeals.length}道)</option>`;
@@ -1085,7 +1128,6 @@
         catSelect.appendChild(opt);
       });
 
-      // Populate Feedback Modal Dish Dropdown
       const fbDishSelect = document.getElementById('fbDishSelect');
       fbDishSelect.innerHTML = '';
       allMeals.slice(0, 200).forEach(m => {
@@ -1148,10 +1190,9 @@
     }
 
     // ---------------------------------------------------------
-    // 5. MEAL CARDS RENDERING (Matches 選擇2.PNG Layout & Feel)
+    // 5. MEAL CARDS RENDERING (WITH DISH PREVIEW IMAGE)
     // ---------------------------------------------------------
     function getShortCategoryName(fullCat) {
-      // e.g., "1. 米飯與炊飯蓋飯類（80道）" -> "米飯"
       const cleaned = fullCat.replace(/^\d+\.\s*/, '').replace(/（.*?）/g, '');
       if (cleaned.startsWith('米飯')) return '米飯';
       if (cleaned.startsWith('麵食')) return '麵食';
@@ -1208,6 +1249,10 @@
         const shortCat = getShortCategoryName(meal.category);
         const dietClass = getDietBadgeClass(meal.diet);
 
+        const imgUrls = getMealImageCandidates(meal);
+        const primaryImg = imgUrls[0];
+        const fallbackAttr = imgUrls.slice(1).join('|');
+
         const cardBorderClass = isSelected
           ? 'border-2 border-[#245e3b] bg-[#f9fcfa] shadow-md'
           : 'border border-[#d5e3da] bg-white hover:border-[#8bb59a] hover:shadow-md';
@@ -1217,53 +1262,69 @@
           : 'bg-[#245e3b] hover:bg-[#1a472c] text-white shadow-sm';
 
         return `
-          <article class="rounded-2xl p-5 transition-all duration-200 flex flex-col justify-between ${cardBorderClass}">
+          <article class="rounded-2xl overflow-hidden transition-all duration-200 flex flex-col justify-between ${cardBorderClass}">
             <div>
-              ${dishPhotoHtml(meal)}
-              <!-- Row 1: Diet Pill + Category Pill + ID (Matches 選擇2.PNG) -->
-              <div class="flex items-center justify-between gap-2 mb-3">
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="px-2.5 py-0.5 rounded-md text-xs font-bold tracking-wide ${dietClass}">${meal.diet}</span>
-                  <span class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-[#f3f2ee] text-[#4b5563]">${shortCat}</span>
-                  ${isAiPick ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">🤖 AI推薦</span>` : ''}
-                </div>
-                <span class="text-xs font-mono text-gray-400">#${meal.id}</span>
-              </div>
-
-              <!-- Row 2: Dish Title -->
-              <h3 class="text-lg font-bold text-[#111827] mb-2.5 leading-snug">${meal.name}</h3>
-
-              <!-- Row 3: Nutrition & Calories Sage Banner -->
-              <div class="bg-[#eef5f0] text-[#2d4a36] px-3.5 py-2 rounded-xl text-xs font-medium mb-3">
-                ${meal.nutrition}
-              </div>
-
-              <!-- Row 4: Ingredients -->
-              <p class="text-xs text-gray-600 leading-relaxed mb-3.5 line-clamp-2">
-                <span class="text-gray-400 font-medium">食材：</span>${meal.ingredients}
-              </p>
-
-              <!-- Row 5: Weather & Holiday Context Badges -->
-              <div class="flex flex-wrap items-center gap-2 mb-4">
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f0f7ff] border border-[#cfe5fc] text-[#1e5b94] text-[11px] font-medium">
-                  <span>🌤️</span>
-                  <span>${meal.weather} (${meal.season})</span>
-                </span>
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#fdf8ed] border border-[#f5e3b8] text-[#9a6715] text-[11px] font-medium">
-                  <span>🏷️</span>
-                  <span>${meal.holiday}</span>
+              <!-- 成品圖預覽區（載入失敗時自動隱藏） -->
+              <div data-img-wrapper class="relative w-full aspect-[16/10] bg-[#eef3ef] overflow-hidden border-b border-[#e5ede7]">
+                <img
+                  src="${primaryImg}"
+                  data-fallbacks="${fallbackAttr}"
+                  alt="${meal.name}"
+                  loading="lazy"
+                  onerror="handleDishImgError(this)"
+                  class="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
+                />
+                <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-black/55 text-white backdrop-blur-xs">
+                  #${meal.id}
                 </span>
               </div>
 
-              ${isAiPick && selEntry.reason ? `
-                <div class="mb-3 px-2.5 py-1.5 rounded-lg bg-emerald-50/90 border border-emerald-200/80 text-[11px] text-emerald-900">
-                  <strong>推薦理由：</strong>${selEntry.reason}
+              <div class="p-5 pb-0">
+                <!-- Row 1: Diet Pill + Category Pill + ID -->
+                <div class="flex items-center justify-between gap-2 mb-3">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="px-2.5 py-0.5 rounded-md text-xs font-bold tracking-wide ${dietClass}">${meal.diet}</span>
+                    <span class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-[#f3f2ee] text-[#4b5563]">${shortCat}</span>
+                    ${isAiPick ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">🤖 AI推薦</span>` : ''}
+                  </div>
+                  <span class="text-xs font-mono text-gray-400">#${meal.id}</span>
                 </div>
-              ` : ''}
+
+                <!-- Row 2: Dish Title -->
+                <h3 class="text-lg font-bold text-[#111827] mb-2.5 leading-snug">${meal.name}</h3>
+
+                <!-- Row 3: Nutrition & Calories Sage Banner -->
+                <div class="bg-[#eef5f0] text-[#2d4a36] px-3.5 py-2 rounded-xl text-xs font-medium mb-3">
+                  ${meal.nutrition}
+                </div>
+
+                <!-- Row 4: Ingredients -->
+                <p class="text-xs text-gray-600 leading-relaxed mb-3.5 line-clamp-2">
+                  <span class="text-gray-400 font-medium">食材：</span>${meal.ingredients}
+                </p>
+
+                <!-- Row 5: Weather & Holiday Context Badges -->
+                <div class="flex flex-wrap items-center gap-2 mb-4">
+                  <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f0f7ff] border border-[#cfe5fc] text-[#1e5b94] text-[11px] font-medium">
+                    <span>🌤️</span>
+                    <span>${meal.weather} (${meal.season})</span>
+                  </span>
+                  <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#fdf8ed] border border-[#f5e3b8] text-[#9a6715] text-[11px] font-medium">
+                    <span>🏷️</span>
+                    <span>${meal.holiday}</span>
+                  </span>
+                </div>
+
+                ${isAiPick && selEntry.reason ? `
+                  <div class="mb-3 px-2.5 py-1.5 rounded-lg bg-emerald-50/90 border border-emerald-200/80 text-[11px] text-emerald-900">
+                    <strong>推薦理由：</strong>${selEntry.reason}
+                  </div>
+                ` : ''}
+              </div>
             </div>
 
             <!-- Row 6: Footer Divider + Cost & Action Buttons -->
-            <div class="pt-3.5 border-t border-gray-100 flex items-end justify-between gap-2">
+            <div class="px-5 pb-5 pt-3.5 border-t border-gray-100 flex items-end justify-between gap-2">
               <div>
                 <div class="text-[11px] text-gray-400 mb-0.5">預估單份成本</div>
                 <div class="flex items-baseline gap-1">
@@ -1326,9 +1387,7 @@
       showToast('已清空所有已選餐點，可重新挑選！', 'info');
     }
 
-    // Extract core ingredient keywords from already selected meals for "好備料" overlap scoring
     function getCoreIngredientTokens(ingredientsStr) {
-      // Remove quantities like 150g, 15ml, 2顆, parentheses, punctuation
       const cleaned = ingredientsStr
         .replace(/\(.*?\)/g, '')
         .replace(/\d+(\.\d+)?\s*(g|ml|顆|片|塊|張|朵|支|份|碗)/gi, '')
@@ -1339,7 +1398,6 @@
         .filter(s => s.length >= 2 && !['白米', '植物油', '清水', '開水'].includes(s));
     }
 
-    // Build customer star map from feedback records
     function getMealStarBoostMap() {
       const map = new Map();
       customerFeedbacks.forEach(fb => {
@@ -1367,13 +1425,11 @@
       btn.disabled = true;
       btn.innerHTML = `<span>⏳ AI 正在分析成本、備料、天氣與節慶...</span>`;
 
-      // Read 4 AI Factors
       const costPref = document.getElementById('aiCostPref').value;
       const prepPref = document.getElementById('aiPrepPref').value;
       const weatherPref = document.getElementById('aiWeatherPref').value;
       const holidayPref = document.getElementById('aiHolidayPref').value;
 
-      // Gather existing ingredient pool from human-selected dishes
       const existingIngredientCounts = new Map();
       const categoryCounts = new Map();
       selectedMap.forEach(({ meal }) => {
@@ -1385,19 +1441,16 @@
 
       const starMap = getMealStarBoostMap();
 
-      // Candidate pool (respecting active diet filter if user selected a specific diet like 全素)
       let candidates = allMeals.filter(m => !selectedMap.has(m.id));
       if (activeDietFilter !== 'ALL') {
         const dietFiltered = candidates.filter(m => m.diet === activeDietFilter);
         if (dietFiltered.length >= needed) candidates = dietFiltered;
       }
 
-      // Score each candidate meal across all criteria
       const scored = candidates.map(meal => {
         let score = 50;
         const reasons = [];
 
-        // 1. Cost Strategy
         if (costPref === 'low') {
           if (meal.avgCost <= 22) { score += 28; reasons.push(`低成本$${meal.avgCost}`); }
           else if (meal.avgCost <= 27) { score += 16; reasons.push(`平價$${meal.avgCost}`); }
@@ -1405,11 +1458,9 @@
         } else if (costPref === 'premium') {
           if (meal.avgCost >= 30) { score += 25; reasons.push('精緻主推'); }
         } else {
-          // Balanced
           if (meal.avgCost >= 18 && meal.avgCost <= 32) { score += 14; }
         }
 
-        // 2. Ingredient Overlap & Prep Ease (好備料)
         const tokens = getCoreIngredientTokens(meal.ingredients);
         const sharedTokens = tokens.filter(t => existingIngredientCounts.has(t));
         if (prepPref === 'shared') {
@@ -1424,7 +1475,6 @@
           }
         }
 
-        // 3. Weather Match
         if (meal.weather.includes(weatherPref) || meal.season === '四季') {
           if (meal.weather.includes(weatherPref)) {
             score += 24;
@@ -1434,7 +1484,6 @@
           }
         }
 
-        // 4. Holiday / Occasion Match
         if (holidayPref !== '不限') {
           if (meal.holiday.includes(holidayPref)) {
             score += 26;
@@ -1442,31 +1491,26 @@
           }
         }
 
-        // 5. Customer 5-Star Preference Boost
         const avgStar = starMap.get(meal.id);
         if (avgStar && avgStar >= 4.5) {
           score += 22;
           reasons.push(`顧客${avgStar.toFixed(1)}★高評分`);
         }
 
-        // Slight natural jitter so repeated runs feel fresh while staying optimal
         score += Math.random() * 6;
 
         return { meal, score, reasons, tokens };
       });
 
-      // Greedy diversity-aware selection so we don't pick 30 rice dishes in a row
       scored.sort((a, b) => b.score - a.score);
 
       let picked = 0;
       for (let i = 0; i < scored.length && picked < needed; i++) {
         const item = scored[i];
         const catCount = categoryCounts.get(item.meal.category) || 0;
-        // Soft cap per category (max 5 per category unless pool is small)
         if (catCount >= 5 && scored.length - i > needed - picked) continue;
 
         categoryCounts.set(item.meal.category, catCount + 1);
-        // Dynamically update shared ingredient pool as AI adds dishes!
         item.tokens.forEach(tok => {
           existingIngredientCounts.set(tok, (existingIngredientCounts.get(tok) || 0) + 1);
         });
@@ -1483,12 +1527,11 @@
         picked++;
       }
 
-      // Optional: If user provided a Gemini API key, fetch an executive menu summary note
       const apiKey = localStorage.getItem('veg_gemini_key');
       if (apiKey) {
         try {
           await enhanceWithGeminiNote(apiKey, weatherPref, holidayPref);
-        } catch (_) { /* Graceful silent fallback */ }
+        } catch (_) {}
       }
 
       setTimeout(() => {
@@ -1616,21 +1659,33 @@
       } else {
         listBody.innerHTML = items.map((entry, idx) => {
           const m = entry.meal;
+          const imgUrls = getMealImageCandidates(m);
           const badge = entry.source === 'human'
             ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">👤 人工挑選</span>`
             : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">🤖 AI 推薦</span>`;
 
           return `
             <div class="p-3 rounded-xl border border-gray-200 bg-white flex items-center justify-between gap-3">
-              <div class="min-w-0">
-                <div class="flex items-center gap-1.5 mb-1">
-                  <span class="text-xs font-mono text-gray-400">${idx + 1}.</span>
-                  ${badge}
-                  <span class="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">${m.diet}</span>
+              <div class="flex items-center gap-3 min-w-0">
+                <div data-img-wrapper class="w-12 h-12 rounded-lg overflow-hidden bg-gray-100 shrink-0 border border-gray-200">
+                  <img
+                    src="${imgUrls[0]}"
+                    data-fallbacks="${imgUrls.slice(1).join('|')}"
+                    alt="${m.name}"
+                    onerror="handleDishImgError(this)"
+                    class="w-full h-full object-cover"
+                  />
                 </div>
-                <div class="text-sm font-bold text-gray-900 truncate">${m.name}</div>
-                <div class="text-[11px] text-gray-500 truncate mt-0.5">
-                  成本 NT$${m.avgCost} ${entry.reason ? `· ${entry.reason}` : ''}
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 mb-1">
+                    <span class="text-xs font-mono text-gray-400">${idx + 1}.</span>
+                    ${badge}
+                    <span class="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">${m.diet}</span>
+                  </div>
+                  <div class="text-sm font-bold text-gray-900 truncate">${m.name}</div>
+                  <div class="text-[11px] text-gray-500 truncate mt-0.5">
+                    成本 NT$${m.avgCost} ${entry.reason ? `· ${entry.reason}` : ''}
+                  </div>
                 </div>
               </div>
               <button onclick="toggleMealSelection('${m.id}')" class="shrink-0 px-2.5 py-1.5 rounded-lg text-xs text-red-600 hover:bg-red-50 font-medium">
@@ -1641,7 +1696,6 @@
         }).join('');
       }
 
-      // Aggregate Shared Ingredients for Kitchen Prep
       const freqMap = new Map();
       items.forEach(({ meal }) => {
         getCoreIngredientTokens(meal.ingredients).forEach(tok => {
@@ -1707,7 +1761,7 @@
     }
 
     // ---------------------------------------------------------
-    // 8. RECIPE & INGREDIENTS MODAL ("做法食材")
+    // 8. RECIPE & INGREDIENTS MODAL ("做法食材" + 成品圖預覽)
     // ---------------------------------------------------------
     function openRecipeModal(mealId) {
       const meal = allMeals.find(m => m.id === mealId);
@@ -1725,6 +1779,26 @@
       document.getElementById('modalHolidayTag').textContent = `🏷️ ${meal.holiday}`;
       document.getElementById('modalAvgCost').textContent = meal.avgCost;
       document.getElementById('modalCostRange').textContent = `($${meal.minCost}~${meal.maxCost})`;
+
+      // 載入彈窗成品圖
+      const imgWrap = document.getElementById('modalImageWrap');
+      const imgEl = document.getElementById('modalDishImg');
+      const candidates = getMealImageCandidates(meal);
+      imgWrap.classList.remove('hidden');
+      imgEl.alt = meal.name;
+      imgEl.dataset.fallbacks = candidates.slice(1).join('|');
+      imgEl.onerror = function() {
+        const rest = (this.dataset.fallbacks || '').split('|').filter(Boolean);
+        if (rest.length > 0) {
+          const next = rest.shift();
+          this.dataset.fallbacks = rest.join('|');
+          this.src = next;
+        } else {
+          this.onerror = null;
+          imgWrap.classList.add('hidden');
+        }
+      };
+      imgEl.src = candidates[0];
 
       const btn = document.getElementById('modalSelectBtn');
       const isSelected = selectedMap.has(meal.id);
@@ -1798,7 +1872,6 @@
         : '0.0';
       document.getElementById('avgStarScore').textContent = avg;
 
-      // 5-Star Distribution Bars
       const distContainer = document.getElementById('starDistributionBars');
       let barsHtml = '';
       for (let s = 5; s >= 1; s--) {
@@ -1816,7 +1889,6 @@
       }
       distContainer.innerHTML = barsHtml;
 
-      // Top Rated Dishes Ranking
       const dishStats = new Map();
       customerFeedbacks.forEach(f => {
         if (!dishStats.has(f.mealId)) {
