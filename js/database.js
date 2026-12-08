@@ -145,6 +145,37 @@ window.addEventListener('DOMContentLoaded', () => {
         fbDishSelect.appendChild(opt);
       });
 
+      function renderCategoryQuotaInputs(categories) {
+      const container = document.getElementById('categoryQuotaGrid');
+      if (!container) return;
+
+      container.innerHTML = categories.map(cat => {
+        const currentTarget = categoryTargets.has(cat) ? categoryTargets.get(cat) : '';
+        const selectedInCat = getSelectedCountByCategory(cat);
+        const safeId = encodeURIComponent(cat);
+
+        return `
+          <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-[#f9fbf9]">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-gray-800 truncate" title="${cat}">${cat}</div>
+              <div class="text-[10px] text-gray-400">已選 <span id="cat-sel-${safeId}">${selectedInCat}</span> 道</div>
+            </div>
+            <input
+              type="number"
+              min="0"
+              max="${TARGET_MENU_COUNT}"
+              value="${currentTarget}"
+              data-category="${cat}"
+              onchange="updateCategoryTarget(this.dataset.category, this.value)"
+              placeholder="不限"
+              class="w-16 px-2 py-1 text-xs text-right font-bold border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-[#245e3b]"
+            />
+          </div>
+        `;
+      }).join('');
+    }
+          
+      renderCategoryQuotaInputs(categories);
       applyFilters();
       updateSelectionStats();
     }
