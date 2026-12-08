@@ -234,32 +234,6 @@
           </div>
         </div>
 
-        <!-- 各大類目標道數設定（總上限 30 道） -->
-        <div class="bg-white/90 rounded-xl border border-[#dce8df] p-3.5 space-y-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="text-xs font-bold text-[#1e4d30]">
-              🗂️ 各大類道數設定（總上限 30 道；留空或 0 表示不限制）
-            </div>
-            <div class="flex items-center gap-2">
-              <button
-                type="button"
-                onclick="autoDistributeCategoryQuotas()"
-                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#eef5f0] hover:bg-[#dcebe0] text-[#245e3b] transition"
-              >
-                ⚖️ 平均分配 30 道
-              </button>
-              <button
-                type="button"
-                onclick="clearCategoryTargets()"
-                class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-gray-100 hover:bg-gray-200 text-gray-600 transition"
-              >
-                重設空白
-              </button>
-            </div>
-          </div>
-          <div id="categoryQuotaGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2"></div>
-        </div>
-
         <!-- Action Buttons Row -->
         <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div class="flex flex-wrap items-center gap-2.5">
