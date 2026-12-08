@@ -157,7 +157,7 @@
           <div class="space-y-1">
             <div class="flex items-center gap-2">
               <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#245e3b] text-white">AI 智慧配餐引擎</span>
-              <h2 class="text-base sm:text-lg font-bold text-[#193b26]">今日菜單規劃目標：挑滿 30 道餐點</h2>
+              <h2 class="text-base sm:text-lg font-bold text-[#193b26]">今日菜單規劃目標：挑滿 <span data-menu-target>30</span> 道餐點</h2>
             </div>
             <p class="text-xs text-gray-600">
               您可以先手動挑選部分招牌菜色，剩餘名額交由 AI 綜合「<span class="font-semibold text-[#245e3b]">成本控制</span>、<span class="font-semibold text-[#245e3b]">共用食材好備料</span>、<span class="font-semibold text-[#245e3b]">即時天氣</span>、<span class="font-semibold text-[#245e3b]">節慶檔期</span>與<span class="font-semibold text-amber-700">顧客5星喜好</span>」自動補齊！
@@ -169,7 +169,7 @@
             <div>
               <div class="text-xs text-gray-500">目前進度</div>
               <div class="text-xl font-bold text-[#193b26]">
-                <span id="selectedCountBig" class="text-[#15803d]">0</span> <span class="text-sm font-normal text-gray-400">/ 30 道</span>
+                <span id="selectedCountBig" class="text-[#15803d]">0</span> <span class="text-sm font-normal text-gray-400">/ <span data-menu-target>30</span> 道</span>
               </div>
               <div class="text-[11px] text-gray-500 mt-0.5">
                 人工 <strong id="humanPickCount">0</strong> 道 · AI <strong id="aiPickCount" class="text-emerald-700">0</strong> 道
@@ -189,6 +189,12 @@
           <div id="selectionProgressBar" class="bg-gradient-to-r from-[#245e3b] to-[#16a34a] h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
         </div>
 
+        <section class="bg-white rounded-xl border border-[#dce8df] p-4 space-y-3">
+          <h3 class="font-bold text-[#193b26]">各大類出餐數量設定</h3>
+          <p class="text-xs text-gray-600">設定每類目標，0 道表示不出餐。手動與 AI 共用名額；降低數量前請先移除超額菜色。</p>
+          <div id="categoryQuotaGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+          <p id="quotaSummary" class="text-sm font-bold text-[#245e3b]" aria-live="polite"></p>
+        </section>
         <!-- 4 AI Decision Factors Grid -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <!-- Factor 1: Cost -->
@@ -496,7 +502,7 @@
   <aside id="selectedDrawer" class="fixed top-0 right-0 h-full w-full max-w-lg bg-white z-50 shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col">
     <div class="p-5 border-b border-gray-200 flex items-center justify-between bg-[#f7f9f7]">
       <div>
-        <h3 class="text-lg font-bold text-[#193b26]">已選今日菜單總表 (<span id="drawerCount">0</span>/30)</h3>
+        <h3 class="text-lg font-bold text-[#193b26]">已選今日菜單總表 (<span id="drawerCount">0</span>/<span data-menu-target>30</span>)</h3>
         <p class="text-xs text-gray-500">自動彙整「人工挑選」與「AI 智慧補齊」及共同備料食材</p>
       </div>
       <button onclick="toggleDrawer(false)" class="p-2 rounded-xl hover:bg-gray-200 text-gray-600">
